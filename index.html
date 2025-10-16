@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🐍 Neon Snake Game</title>
+<style>
+    body {
+        margin: 0;
+        background: radial-gradient(circle at center, #0a0a0a, #000);
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        color: #00ff88;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        min-height: 100vh;
+        overflow-x: hidden;
+        padding-bottom: 20px;
+    }
+
+    h1 {
+        margin-top: 20px;
+        font-size: 2rem;
+        text-shadow: 0 0 15px #00ff88, 0 0 25px #00ff88;
+        animation: glow 2s ease-in-out infinite alternate;
+    }
+
+    @keyframes glow {
+        from { text-shadow: 0 0 5px #00ff88; }
+        to { text-shadow: 0 0 25px #00ff88, 0 0 45px #00ffaa; }
+    }
+
+    #score, #timer {
+        font-size: 18px;
+        margin: 8px;
+        padding: 8px 15px;
+        border-radius: 10px;
+        background: rgba(0, 255, 136, 0.1);
+        border: 1px solid #00ff88;
+        text-align: center;
+        box-shadow: 0 0 10px rgba(0,255,136,0.4);
+    }
+
+    canvas {
+        border: 3px solid #00ff88;
+        border-radius: 12px;
+        background: radial-gradient(circle at center, #1a1a1a, #000);
+        margin-top: 10px;
+        box-shadow: 0 0 20px #00ff88;
+        touch-action: none;
+    }
+
+    #controls {
+        margin-top: 20px;
+        display: grid;
+        grid-template-areas:
+            ". up ."
+            "left down right";
+        gap: 10px;
+        justify-content: center;
+    }
+
+    .control-button {
+        font-size: 24px;
+        padding: 15px;
+        background: #00ff88;
+        color: #000;
+        border: none;
+        border-radius: 12px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: 0.2s;
+        box-shadow: 0 0 10px #00ff88;
+        user-select: none;
+    }
+
+    .control-button:active {
+        transform: scale(0.95);
+        background: #00cc70;
+        box-shadow: 0 0 20px #00ff88;
+    }
+
+    #up { grid-area: up; }
+    #down { grid-area: down; }
+    #left { grid-area: left; }
+    #right { grid-area: right; }
+
+    #startBtn {
+        margin-top: 15px;
+        padding: 12px 30px;
+        background: #00ff88;
+        color: black;
+        border: none;
+        border-radius: 12px;
+        font-weight: bold;
+        font-size: 18px;
+        cursor: pointer;
+        box-shadow: 0 0 15px #00ff88;
+        transition: 0.3s;
+    }
+
+    #startBtn:hover {
+        background: #00cc70;
+        transform: scale(1.05);
+        box-shadow: 0 0 25px #00ffaa;
+    }
+
+    #speedControl {
+        margin-top: 15px;
+        text-align: center;
+        font-size: 16px;
+        color: #00ff88;
+    }
+
+    input[type="range"] {
+        width: 200px;
+        accent-color: #00ff88;
+        cursor: pointer;
+    }
+
+    @media (max-width: 600px) {
+        canvas { width: 90vw; height: 90vw; }
+        h1 { font-size: 1.6rem; }
+        #controls { gap: 8px; }
+        .control-button { padding: 12px; font-size: 22px; }
+        input[type="range"] { width: 150px; }
+    }
+</style>
+</head>
+<body>
+
+<h1>🐍 Neon Snake Game</h1>
+<div id="score">Score: 0</div>
+<div id="timer">Time Left: 45s</div>
+<canvas id="gameCanvas" width="500" height="500"></canvas>
+
+<button id="startBtn" onclick="startGame()">▶ Start Game</button>
+
+<div id="speedControl">
+    <label for="speedRange">Speed: <span id="speedLabel">Medium</span></label><br>
+    <input type="range" id="speedRange" min="50" max="300" value="150" step="10">
+</div>
+
+<div id="controls">
+    <button id="up" class="control-button" onclick="setDirection('UP')">⬆</button>
+    <button id="left" class="control-button" onclick="setDirection('LEFT')">⬅</button>
+    <button id="down" class="control-button" onclick="setDirection('DOWN')">⬇</button>
+    <button id="right" class="control-button" onclick="setDirection('RIGHT')">➡</button>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const box = 20;
+
+let score, timeLeft, snake, direction, apple;
+let game = null;
+let timerInterval = null;
+let gameRunning = false;
+let speed = 150;
+
+// Adjust canvas size for mobile
+function resizeCanvas() {
+    if (window.innerWidth <= 600) {
+        canvas.width = Math.floor(window.innerWidth * 0.9);
+        canvas.height = Math.floor(window.innerWidth * 0.9);
+    } else {
+        canvas.width = 500;
+        canvas.height = 500;
+    }
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function resetGame() {
+    score = 0;
+    timeLeft = 45;
+    snake = [{ x: 2 * box, y: 2 * box }];
+    direction = "RIGHT";
+    apple = randomApple();
+    document.getElementById("score").innerText = "Score: 0";
+    document.getElementById("timer").innerText = "Time Left: 45s";
+}
+
+function startGame() {
+    if (gameRunning) {
+        clearInterval(game);
+        clearInterval(timerInterval);
+    }
+    resetGame();
+    gameRunning = true;
+    document.getElementById("startBtn").innerText = "🔁 Restart Game";
+
+    timerInterval = setInterval(() => {
+        timeLeft--;
+        document.getElementById("timer").innerText = "Time Left: " + timeLeft + "s";
+        if (timeLeft <= 0) gameOver("⏰ Time’s up! Final Score: " + score);
+    }, 1000);
+
+    game = setInterval(updateGame, speed);
+}
+
+function randomApple() {
+    return {
+        x: Math.floor(Math.random() * (canvas.width / box)) * box,
+        y: Math.floor(Math.random() * (canvas.height / box)) * box
+    };
+}
+
+document.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft" && direction !== "RIGHT") direction = "LEFT";
+    if (e.key === "ArrowUp" && direction !== "DOWN") direction = "UP";
+    if (e.key === "ArrowRight" && direction !== "LEFT") direction = "RIGHT";
+    if (e.key === "ArrowDown" && direction !== "UP") direction = "DOWN";
+});
+
+function setDirection(newDir) {
+    if (newDir === "LEFT" && direction !== "RIGHT") direction = "LEFT";
+    if (newDir === "UP" && direction !== "DOWN") direction = "UP";
+    if (newDir === "RIGHT" && direction !== "LEFT") direction = "RIGHT";
+    if (newDir === "DOWN" && direction !== "UP") direction = "DOWN";
+}
+
+function drawSnake() {
+    snake.forEach((segment, i) => {
+        ctx.fillStyle = i === 0 ? "#00ff88" : "#00cc66";
+        ctx.strokeStyle = "#003300";
+        ctx.fillRect(segment.x, segment.y, box, box);
+        ctx.strokeRect(segment.x, segment.y, box, box);
+    });
+}
+
+function drawApple() {
+    ctx.fillStyle = "red";
+    ctx.beginPath();
+    ctx.arc(apple.x + box/2, apple.y + box/2, box/2 - 2, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+function updateGame() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawSnake();
+    drawApple();
+
+    let headX = snake[0].x;
+    let headY = snake[0].y;
+
+    if (direction === "LEFT") headX -= box;
+    if (direction === "UP") headY -= box;
+    if (direction === "RIGHT") headX += box;
+    if (direction === "DOWN") headY += box;
+
+    // Wrap around
+    if (headX >= canvas.width) headX = 0;
+    if (headX < 0) headX = canvas.width - box;
+    if (headY >= canvas.height) headY = 0;
+    if (headY < 0) headY = canvas.height - box;
+
+    // Eat apple
+    if (headX === apple.x && headY === apple.y) {
+        score++;
+        document.getElementById("score").innerText = "Score: " + score;
+        apple = randomApple();
+    } else {
+        snake.pop();
+    }
+
+    const newHead = { x: headX, y: headY };
+
+    if (snake.some(seg => seg.x === newHead.x && seg.y === newHead.y)) {
+        gameOver("💀 Game Over! Final Score: " + score);
+        return;
+    }
+
+    snake.unshift(newHead);
+}
+
+function gameOver(message) {
+    clearInterval(game);
+    clearInterval(timerInterval);
+    gameRunning = false;
+    document.getElementById("startBtn").innerText = "▶ Start Game";
+    setTimeout(() => alert(message), 100);
+}
+
+// SPEED CONTROL
+const speedRange = document.getElementById("speedRange");
+const speedLabel = document.getElementById("speedLabel");
+
+speedRange.addEventListener("input", () => {
+    speed = parseInt(speedRange.value);
+    speedLabel.textContent = speed < 100 ? "Fast" : speed > 200 ? "Slow" : "Medium";
+
+    if (gameRunning) {
+        clearInterval(game);
+        game = setInterval(updateGame, speed);
+    }
+});
+</script>
+</body>
+</html>
+
